@@ -484,3 +484,17 @@ body { font-size: 16px; line-height: 1.5; background: radial-gradient(ellipse at
   .recorder-amount { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .ai-mascot { transform: none !important; } .mascot-image, .mascot-sparkle { animation: none !important; } }
+
+/* Accessible password control; its label stays unique across preserved routes. */
+.edit-field > label { display: block; font-size: 15px; color: #43638a; margin-bottom: 6px; font-weight: 550; }
+.password-input { position: relative; }
+.password-input input { padding-right: 66px; }
+.password-input button { position: absolute; right: 4px; top: 3px; min-width: 56px; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: #3368a8; font-size: 14px; }
+.password-input button:hover { background: #e2eeff; }
+
+/* Visible actions on every editable account row, including fresh AI results. */
+.entry-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 0 10px; }
+.entry-actions button { min-height: 44px; min-width: 70px; border: 1px solid #c9ddf5; border-radius: 11px; padding: 7px 14px; background: #eef5ff; color: #315f99; font-size: 14px; font-weight: 600; }
+.entry-actions button:hover { background: #e0edff; }
+.entry-actions .entry-delete-action { color: #a44247; border-color: #edcfd3; background: #fff3f5; }
+.entry-actions .entry-delete-action:hover { background: #ffe6ec; }

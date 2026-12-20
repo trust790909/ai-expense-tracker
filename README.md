@@ -77,6 +77,8 @@ npm run build
 
 點選每日帳目（或日期待確認的帳目），可修改日期、金額與分類。刪除會先顯示確認畫面；只刪除該筆交易，同次 AI 分析的其他交易不受影響。成功後重新讀取實際資料，跨月、跨年調整也會反映在新舊月份與年度的統計。
 
+自己的帳目另提供直接可見的「編輯／刪除」按鈕；AI 記帳成功的結果列也能立即操作。編輯幣別後會同步切換統計幣別，從統計頁新增記帳則切到儲存日期的每日帳目。上線後修正與測試範圍見 [檢查紀錄](docs/deployment-review.md)。
+
 - `PATCH /api/entries/:id`：JSON `{ "date": "2026-12-20", "amount": 135, "category": "餐飲", "version": 0 }`。
 - `DELETE /api/entries/:id`：JSON `{ "version": 0 }`。
 - `GET /api/ledger?year=2026`：年度分類統計、12 個月份統計及日期待確認筆數。不得與 `month` 參數同時使用。
@@ -106,3 +108,5 @@ npm run build
 ## 粉藍主題與分享圖片
 
 介面使用粉藍漸層、雲朵小夥伴與輕量視差；支援減少動態效果。favicon、Apple 圖示與 LINE Open Graph 分享圖皆已替換。素材、產圖提示詞與部署說明見 [設計紀錄](docs/design-blue-theme.md)。正式網站需在建置前設定 `APP_ORIGIN`，再重新建置部署，以產生正確的公開圖片網址。`scripts/brand-smoke-test.mjs` 已加入隔離整合測試，驗證圖片、圖示與未登入爬蟲取得分享標籤。
+
+`test:shared -- --skip-ai` 會改用本機模擬 OpenAI 服務，額外驗證空交易不儲存、日期範圍與正常 AI 結果儲存，不呼叫付費 AI。正式程式碼沒有載入模擬服務；模擬服務只由隔離測試啟動器設定。

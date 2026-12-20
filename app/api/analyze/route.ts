@@ -49,6 +49,10 @@ export async function POST(request: Request) {
     return reply({ saved: false, error: "AI 分析失敗或未回傳完整結果，未儲存資料。請確認 API 金鑰與模型設定後重試。" }, 502);
   }
 
+  if (!result.analysis.entries.length) {
+    return reply({ saved: false, error: "沒有辨識到記帳項目，請輸入花費或收入與金額。" }, 422);
+  }
+
   try {
     const document = await Analysis.create({
       userId: user.id,

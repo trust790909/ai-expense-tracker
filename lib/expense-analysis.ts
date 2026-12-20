@@ -24,15 +24,18 @@ export const analysisSchema = z.object({
 });
 
 function isCalendarDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (!/^(?:19\d{2}|[2-9]\d{3})-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 export const validatedAnalysisSchema = analysisSchema.superRefine((analysis, ctx) => {
   analysis.entries.forEach((entry, index) => {
-    if (entry.amount !== null && (!Number.isFinite(entry.amount) || entry.amount < 0)) {
-      ctx.addIssue({ code: "custom", path: ["entries", index, "amount"], message: "金額必須為非負數或 null。" });
+    if (!entry.description.trim()) {
+      ctx.addIssue({ code: "custom", path: ["entries", index, "description"], message: "記帳項目不可空白。" });
+    }
+    if (entry.amount !== null && (!Number.isFinite(entry.amount) || entry.amount < 0 || entry.amount > 999999999999)) {
+      ctx.addIssue({ code: "custom", path: ["entries", index, "amount"], message: "金額必須介於 0 至 999999999999 或為 null。" });
     }
     if (entry.currency !== null && !/^[A-Z]{3}$/.test(entry.currency)) {
       ctx.addIssue({ code: "custom", path: ["entries", index, "currency"], message: "幣別必須為三碼代碼或 null。" });

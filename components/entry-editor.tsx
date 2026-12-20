@@ -7,14 +7,14 @@ import { currencyLabel, money, type LedgerEntry } from "@/lib/ledger";
 import { Icon } from "./icons";
 import { authFetch } from "@/lib/client-fetch";
 
-export function EntryEditor({ entry, onClose, onChanged, onRefresh }: { entry: LedgerEntry; onClose: () => void; onChanged: (date: string | null, deleted: boolean) => void; onRefresh: () => void }) {
+export function EntryEditor({ entry, initialAction = "edit", onClose, onChanged, onRefresh }: { entry: LedgerEntry; initialAction?: "edit" | "delete"; onClose: () => void; onChanged: (date: string | null, deleted: boolean, currency?: string) => void; onRefresh: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const lock = useRef(false);
   const [date, setDate] = useState(entry.date ?? "");
   const [amount, setAmount] = useState(entry.amount?.toString() ?? "");
   const [category, setCategory] = useState(entry.category);
   const [currency, setCurrency] = useState(entry.currency ?? "TWD");
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(initialAction === "delete");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
@@ -42,7 +42,7 @@ export function EntryEditor({ entry, onClose, onChanged, onRefresh }: { entry: L
         if ([404, 409, 503].includes(response.status)) { setStale(true); onRefresh(); }
         return;
       }
-      onChanged(remove ? entry.date : date, remove);
+      onChanged(remove ? entry.date : date, remove, remove ? undefined : currency);
       onClose();
     } catch {
       setError("連線中斷，無法確認變更結果。請重新整理後確認帳目。"); setStale(true); onRefresh();
@@ -54,7 +54,7 @@ export function EntryEditor({ entry, onClose, onChanged, onRefresh }: { entry: L
   return <dialog ref={dialogRef} className="composer-dialog" aria-labelledby="editor-title" onClose={onClose} onCancel={(event) => { if (loading) event.preventDefault(); }} onClick={(event) => { if (event.target === event.currentTarget && !loading) onClose(); }}>
     <div className="composer-content editor-content"><div className="sheet-handle" /><div className="composer-heading"><div><span className="eyebrow">A LITTLE UPDATE</span><h2 id="editor-title">{confirmDelete ? "刪除這筆帳目？" : "編輯帳目"}</h2></div><button className="icon-button" disabled={loading} onClick={onClose} aria-label="關閉編輯視窗"><Icon name="close" /></button></div>
       <div className="editing-summary"><strong>{entry.description}</strong><span>{entry.type === "income" ? "收入" : "支出"} · {entry.currency ? currencyLabel(entry.currency) : "幣別待確認"}</span></div>
-      {confirmDelete ? <div><p className="delete-explanation">{entry.amount === null ? "這筆帳目" : `${currencyLabel(entry.currency ?? "未確認幣別")} ${money(entry.amount)}`} 將從每日帳目與統計中移除，其他帳目不受影響。</p><button className="danger-button" disabled={loading || stale} onClick={() => void commit(true)}>{loading ? "正在刪除…" : "確認刪除"}</button><button className="secondary-button" disabled={loading} onClick={() => setConfirmDelete(false)}>取消，保留這筆帳目</button></div> : <form onSubmit={submit} aria-busy={loading}>
+      {confirmDelete ? <div><p className="delete-explanation">{entry.amount === null ? "這筆帳目" : `${currencyLabel(entry.currency ?? "未確認幣別")} ${money(entry.amount)}`} 將從每日帳目與統計中移除，其他帳目不受影響。</p><button className="danger-button" disabled={loading || stale} onClick={() => void commit(true)}>{loading ? "正在刪除…" : "確認刪除"}</button><button className="secondary-button" disabled={loading} onClick={() => initialAction === "delete" ? onClose() : setConfirmDelete(false)}>取消，保留這筆帳目</button></div> : <form onSubmit={submit} aria-busy={loading}>
         <label className="edit-field" htmlFor="edit-date"><span>記帳日期</span><input id="edit-date" type="date" min="1900-01-01" max="9999-12-31" required value={date} disabled={loading || stale} onChange={(event) => setDate(event.target.value)} /></label>
         <label className="edit-field" htmlFor="edit-amount"><span>金額 <small>{entry.currency ?? "幣別待確認"}</small></span><input id="edit-amount" type="number" inputMode="decimal" min="0" max="999999999999" step="any" required value={amount} disabled={loading || stale} onChange={(event) => setAmount(event.target.value)} /></label>
         <label className="edit-field" htmlFor="edit-category"><span>分類</span><select id="edit-category" value={category} disabled={loading || stale} onChange={(event) => setCategory(event.target.value as typeof category)}>{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>

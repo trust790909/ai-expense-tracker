@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { currencyLabel, daysInMonth, money, shiftMonth, validMonth, validYear, type CurrencySummary, type LedgerMonth, type LedgerYear, type LedgerEntry } from "@/lib/ledger";
+import { currencyLabel, daysInMonth, money, shiftMonth, taipeiToday, validMonth, validYear, type CurrencySummary, type LedgerMonth, type LedgerYear, type LedgerEntry } from "@/lib/ledger";
 import { Icon } from "./icons";
 import { EntryRow } from "./entry-row";
 import { CategoryBreakdown } from "./category-breakdown";
@@ -15,13 +15,14 @@ import { RecorderSpending } from "./recorder-spending";
 
 const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
 
-export function LedgerApp({ today, user }: { today: string; user: PublicUser }) {
+export function LedgerApp({ today: initialToday, user }: { today: string; user: PublicUser }) {
+  const [today, setToday] = useState(initialToday);
   const [loggingOut, setLoggingOut] = useState(false);
   const [recorderId, setRecorderId] = useState("all");
   const [selectedDate, setSelectedDate] = useState(today);
   const [tab, setTab] = useState<"ledger" | "stats">("ledger");
   const [composerOpen, setComposerOpen] = useState(false);
-  const [editing, setEditing] = useState<LedgerEntry | null>(null);
+  const [editing, setEditing] = useState<{ entry: LedgerEntry; action: "edit" | "delete" } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [statsPeriod, setStatsPeriod] = useState<"month" | "year">("month");
   const [statsMonth, setStatsMonth] = useState(today.slice(0, 7));
@@ -84,22 +85,35 @@ export function LedgerApp({ today, user }: { today: string; user: PublicUser }) 
 
   useEffect(() => {
     const controller = new AbortController();
-    async function verifySession() {
+    let timer: ReturnType<typeof setTimeout>;
+    async function verifySession(refreshData = false) {
       if (document.visibilityState === "hidden") return;
       try {
         const response = await fetch("/api/auth/me", { cache: "no-store", signal: controller.signal });
         if (response.status === 401) { window.location.replace("/login"); return; }
-        if (response.ok && (await response.json()).user.id !== user.id) window.location.replace("/");
+        if (response.ok) {
+          if ((await response.json()).user.id !== user.id) { window.location.replace("/"); return; }
+          const currentToday = taipeiToday();
+          if (currentToday !== today) setToday(currentToday);
+          if (refreshData && !controller.signal.aborted) setRevision((value) => value + 1);
+        }
       } catch { /* Protected APIs still verify every request when connectivity resumes. */ }
     }
-    const storage = (event: StorageEvent) => { if (event.key === "expense-auth-change") void verifySession(); };
-    window.addEventListener("pageshow", verifySession);
-    window.addEventListener("focus", verifySession);
+    function scheduleRefresh() {
+      if (document.visibilityState === "hidden") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { void verifySession(true); }, 250);
+    }
+    const storage = (event: StorageEvent) => { if (event.key === "expense-auth-change" || event.key === "expense-ledger-change") scheduleRefresh(); };
+    const pageshow = (event: PageTransitionEvent) => { if (event.persisted) scheduleRefresh(); };
+    window.addEventListener("pageshow", pageshow);
+    window.addEventListener("focus", scheduleRefresh);
+    window.addEventListener("online", scheduleRefresh);
     window.addEventListener("storage", storage);
-    document.addEventListener("visibilitychange", verifySession);
+    document.addEventListener("visibilitychange", scheduleRefresh);
     void verifySession();
-    return () => { controller.abort(); window.removeEventListener("pageshow", verifySession); window.removeEventListener("focus", verifySession); window.removeEventListener("storage", storage); document.removeEventListener("visibilitychange", verifySession); };
-  }, [user.id]);
+    return () => { controller.abort(); clearTimeout(timer); window.removeEventListener("pageshow", pageshow); window.removeEventListener("focus", scheduleRefresh); window.removeEventListener("online", scheduleRefresh); window.removeEventListener("storage", storage); document.removeEventListener("visibilitychange", scheduleRefresh); };
+  }, [user.id, today]);
 
   async function logout() {
     if (loggingOut) return;
@@ -120,9 +134,13 @@ export function LedgerApp({ today, user }: { today: string; user: PublicUser }) 
     setSelectedDate(`${next}-${String(day).padStart(2, "0")}`);
   }
 
-  function refresh() { setRevision((value) => value + 1); }
+  function refresh() {
+    setRevision((value) => value + 1);
+    try { localStorage.setItem("expense-ledger-change", String(Date.now())); } catch { /* Focus and manual refresh remain available. */ }
+  }
   function showMonthStatistics() { setStatsMonth(month); setStatsPeriod("month"); setTab("stats"); }
-  function editEntry(entry: LedgerEntry) { setMessage(null); setEditing(entry); }
+  function editEntry(entry: LedgerEntry) { setMessage(null); setEditing({ entry, action: "edit" }); }
+  function deleteEntry(entry: LedgerEntry) { setMessage(null); setEditing({ entry, action: "delete" }); }
   function changePeriod(period: "month" | "year") {
     if (period === statsPeriod) return;
     if (period === "year") setStatsYear(statsMonth.slice(0, 4));
@@ -180,7 +198,7 @@ export function LedgerApp({ today, user }: { today: string; user: PublicUser }) 
         </div>
         <div className="section-heading daily-heading"><div><h3>{monthNumber} 月 {dayNumber} 日 <span>星期{weekday}</span></h3><p>{data ? `${dailyEntries.length} 筆帳目` : loading ? "正在讀取帳目…" : "未載入帳目"}</p></div><div className="daily-total"><span>當日支出 · {summary.currency}</span><strong>{data ? money(dailyExpense) : "—"}</strong></div></div>
         <section className="surface daily-card" aria-label="當日帳目" aria-busy={loading}>
-          {loading ? <div className="ledger-skeleton"><span /><span /><span /></div> : error ? <div className="empty-state"><Icon name="refresh" size={25} /><h4>帳目暫時沒有載入</h4><p>請點選重新載入。</p></div> : dailyEntries.length ? <ul className="entry-list">{dailyEntries.map((entry) => <EntryRow key={entry.id} entry={entry} onEdit={entry.canEdit ? () => editEntry(entry) : undefined} />)}</ul> : <div className="empty-state"><span className="empty-illustration"><Icon name="book" size={31} /><i /></span><h4>當天沒有帳目</h4><p>點下方按鈕新增記帳。</p><button className="text-button" onClick={() => setComposerOpen(true)}>AI 記一筆 <Icon name="sparkle" size={14} /></button></div>}
+          {loading ? <div className="ledger-skeleton"><span /><span /><span /></div> : error ? <div className="empty-state"><Icon name="refresh" size={25} /><h4>帳目暫時沒有載入</h4><p>請點選重新載入。</p></div> : dailyEntries.length ? <ul className="entry-list">{dailyEntries.map((entry) => <EntryRow key={entry.id} entry={entry} onEdit={entry.canEdit ? () => editEntry(entry) : undefined} onDelete={entry.canEdit ? () => deleteEntry(entry) : undefined} />)}</ul> : <div className="empty-state"><span className="empty-illustration"><Icon name="book" size={31} /><i /></span><h4>當天沒有帳目</h4><p>點下方按鈕新增記帳。</p><button className="text-button" onClick={() => setComposerOpen(true)}>AI 記一筆 <Icon name="sparkle" size={14} /></button></div>}
         </section>
         <section className="surface category-card"><div className="section-heading"><div><h3>{isThisMonth ? "本月" : `${monthNumber} 月`}花費去向</h3></div><button className="text-button" onClick={showMonthStatistics}>查看統計 <Icon name="right" size={14} /></button></div>{data ? <CategoryBreakdown summary={summary} compact /> : <p className="muted-placeholder">{loading ? "正在整理花費…" : "載入後顯示分類統計"}</p>}</section>
       </> : <><section className="surface category-card full-statistics" aria-label="各項目花費統計"><div className="section-heading"><div><h3>{periodName}分類支出</h3></div><span className="stats-currency">{summary.currency}</span></div>{displayData ? <CategoryBreakdown summary={summary} /> : <p className="muted-placeholder">{loading ? "正在整理花費…" : "載入後顯示分類統計"}</p>}<p className="stats-footnote">依所選記帳者統計截至今天的支出；不同幣別分開計算。</p></section>{yearly && annual && <YearOverview data={annual} currency={summary.currency} onMonth={(value) => { setStatsMonth(value); setStatsPeriod("month"); }} />}</>}
@@ -189,13 +207,21 @@ export function LedgerApp({ today, user }: { today: string; user: PublicUser }) 
 
       {displayData && (displayData.summary.incompleteCount > 0 || displayData.summary.futureCount > 0) && <p className="data-footnote">{displayData.summary.incompleteCount > 0 && `${displayData.summary.incompleteCount} 筆金額或幣別待確認。`}{displayData.summary.futureCount > 0 && `${displayData.summary.futureCount} 筆日期尚未到。`}以上未計入統計。</p>}
       {yearly && !!annual?.undatedCount && <p className="data-footnote">本年建立的 {annual.undatedCount} 筆紀錄日期待確認，未計入年統計。可回日常帳目補上日期。</p>}
-      {!yearly && !!data?.undatedEntries.length && <section className="surface undated-card"><div className="section-heading"><h3>日期待確認 <span className="count-pill">{data.undatedEntries.length}</span></h3></div><p className="data-footnote">以下是這個月建立、尚未提供交易日期的紀錄，未計入月統計。</p><ul className="entry-list">{data.undatedEntries.map((entry) => <EntryRow key={entry.id} entry={entry} pending onEdit={entry.canEdit ? () => editEntry(entry) : undefined} />)}</ul></section>}
+      {!yearly && !!data?.undatedEntries.length && <section className="surface undated-card"><div className="section-heading"><h3>日期待確認 <span className="count-pill">{data.undatedEntries.length}</span></h3></div><p className="data-footnote">以下是這個月建立、尚未提供交易日期的紀錄，未計入月統計。</p><ul className="entry-list">{data.undatedEntries.map((entry) => <EntryRow key={entry.id} entry={entry} pending onEdit={entry.canEdit ? () => editEntry(entry) : undefined} onDelete={entry.canEdit ? () => deleteEntry(entry) : undefined} />)}</ul></section>}
       {data?.entries.some((entry) => entry.currencyIsDefault) && !yearly && <p className="data-footnote">舊紀錄未填幣別時，以預設 TWD 計入並標示；記帳者可點選帳目修改幣別。</p>}
     </main>
     <nav className="bottom-nav" aria-label="主要導覽"><button className={`nav-tab ${tab === "ledger" ? "active" : ""}`} aria-current={tab === "ledger" ? "page" : undefined} onClick={() => setTab("ledger")}><Icon name="book" size={22} /><span>共同帳目</span></button><button className="nav-add ai-nav-add" onClick={() => setComposerOpen(true)} aria-label="AI 記帳"><span><Icon name="sparkle" size={26} /></span><small>AI 記帳</small></button><button className={`nav-tab ${tab === "stats" ? "active" : ""}`} aria-current={tab === "stats" ? "page" : undefined} onClick={() => setTab("stats")}><Icon name="chart" size={22} /><span>花費統計</span></button></nav>
-    {composerOpen && <ExpenseComposer open initialDate={selectedDate} author={{ id: user.id, name: user.name }} onClose={() => setComposerOpen(false)} onSaved={(record) => { const date = record.analysis.entries.find((entry) => entry.date)?.date; setSelectedDate(date ?? today); if (recorderId !== "all" && recorderId !== user.id) { setRecorderId(user.id); setMessage("已儲存，並切換至我的帳目。"); } setRevision((value) => value + 1); }} />}
-    {editing && <EntryEditor entry={editing} onClose={() => setEditing(null)} onRefresh={refresh} onChanged={(date, deleted) => {
+    {composerOpen && <ExpenseComposer open initialDate={selectedDate} author={{ id: user.id, name: user.name }} onClose={() => setComposerOpen(false)} onManageEntry={(entry, action) => { setComposerOpen(false); setMessage(null); setEditing({ entry, action }); }} onSaved={(record) => {
+      const entry = record.analysis.entries.find((item) => item.date);
+      const date = entry?.date ?? today;
+      setSelectedDate(date); setStatsMonth(date.slice(0, 7)); setStatsYear(date.slice(0, 4));
+      setCurrency(entry?.currency ?? "TWD"); setTab("ledger");
+      if (recorderId !== "all" && recorderId !== user.id) { setRecorderId(user.id); setMessage("已儲存，並切換至我的帳目。"); }
+      refresh();
+    }} />}
+    {editing && <EntryEditor entry={editing.entry} initialAction={editing.action} onClose={() => setEditing(null)} onRefresh={refresh} onChanged={(date, deleted, currency) => {
       if (!deleted && date) { setSelectedDate(date); setStatsMonth(date.slice(0, 7)); setStatsYear(date.slice(0, 4)); }
+      if (!deleted && currency) setCurrency(currency);
       setMessage(deleted ? "已刪除帳目。" : "已儲存修改。");
       refresh();
     }} />}

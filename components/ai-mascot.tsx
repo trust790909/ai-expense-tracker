@@ -23,5 +23,5 @@ export function AiMascot({ parallax = false, className = "" }: { parallax?: bool
     paint();
     return () => { window.removeEventListener("scroll", schedule); motion.removeEventListener("change", schedule); window.cancelAnimationFrame(frame); };
   }, [parallax]);
-  return <div ref={ref} className={`ai-mascot ${className}`} aria-hidden="true"><Image src="/brand/cloud-mascot.webp" width={132} height={120} alt="" sizes="132px" className="mascot-image" /><span className="mascot-sparkle sparkle-one">✦</span><span className="mascot-sparkle sparkle-two">✦</span></div>;
+  return <div ref={ref} className={`ai-mascot ${className}`} aria-hidden="true"><Image src="/brand/cloud-mascot.webp" width={132} height={120} alt="" unoptimized className="mascot-image" /><span className="mascot-sparkle sparkle-one">✦</span><span className="mascot-sparkle sparkle-two">✦</span></div>;
 }

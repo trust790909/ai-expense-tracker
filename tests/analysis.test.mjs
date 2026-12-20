@@ -25,10 +25,15 @@ test("accepts missing amounts, currencies and dates without inventing defaults",
 });
 
 test("rejects invalid AI amounts, currencies, categories and calendar dates", () => {
-  for (const change of [{ amount: -1 }, { amount: Infinity }, { currency: "元" }, { category: "不存在" }, { date: "2026-02-30" }, { date: "12/20" }]) {
+  for (const change of [{ amount: -1 }, { amount: Infinity }, { amount: 1000000000000 }, { description: "  " }, { currency: "元" }, { category: "不存在" }, { date: "2026-02-30" }, { date: "12/20" }, { date: "1899-12-31" }]) {
     assert.equal(validatedAnalysisSchema.safeParse({ ...analysis, entries: [{ ...analysis.entries[0], ...change }] }).success, false);
   }
   assert.equal(validatedAnalysisSchema.safeParse({ ...analysis, entries: [{ ...analysis.entries[0], date: "2028-02-29" }] }).success, true);
+});
+
+test("AI request dates stay within the same range as ledger navigation and editing", () => {
+  for (const date of ["0000-01-01", "1899-12-31", "2026-02-30", "10000-01-01"]) assert.equal(analyzeRequestSchema.safeParse({ text: "午餐 20", date }).success, false);
+  for (const date of ["1900-01-01", "2028-02-29", "9999-12-31"]) assert.equal(analyzeRequestSchema.safeParse({ text: "午餐 20", date }).success, true);
 });
 
 function request(body, contentType = "application/json") {

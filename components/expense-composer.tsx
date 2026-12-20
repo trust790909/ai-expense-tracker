@@ -5,8 +5,9 @@ import { MAX_TEXT_LENGTH, type AnalyzeResponse, type ExpenseAnalysis, type Saved
 import { Icon } from "./icons";
 import { EntryRow } from "./entry-row";
 import { authFetch } from "@/lib/client-fetch";
+import type { LedgerEntry } from "@/lib/ledger";
 
-export function ExpenseComposer({ open, initialDate, author, onClose, onSaved }: { open: boolean; initialDate: string; author: { id: string; name: string }; onClose: () => void; onSaved: (record: SavedAnalysis) => void }) {
+export function ExpenseComposer({ open, initialDate, author, onClose, onSaved, onManageEntry }: { open: boolean; initialDate: string; author: { id: string; name: string }; onClose: () => void; onSaved: (record: SavedAnalysis) => void; onManageEntry: (entry: LedgerEntry, action: "edit" | "delete") => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const inFlight = useRef(false);
@@ -17,7 +18,7 @@ export function ExpenseComposer({ open, initialDate, author, onClose, onSaved }:
   const [saved, setSaved] = useState(false);
   const [date, setDate] = useState(initialDate);
   const [currency, setCurrency] = useState("TWD");
-  const [savedAuthor, setSavedAuthor] = useState<typeof author | null>(null);
+  const [savedRecord, setSavedRecord] = useState<SavedAnalysis | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -39,7 +40,7 @@ export function ExpenseComposer({ open, initialDate, author, onClose, onSaved }:
       const response = await authFetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, date, currency }) });
       const result: AnalyzeResponse = await response.json();
       if (response.ok && result.saved) {
-        setAnalysis(result.data.analysis); setSavedAuthor(result.data.recordedBy); setSaved(true); onSaved(result.data);
+        setAnalysis(result.data.analysis); setSavedRecord(result.data); setSaved(true); onSaved(result.data);
       } else if (!result.saved) {
         setError(result.error); setAnalysis(result.analysis ?? null);
       } else setError("暫時無法確認儲存結果，請先確認帳目再重送。");
@@ -49,7 +50,7 @@ export function ExpenseComposer({ open, initialDate, author, onClose, onSaved }:
   }
 
   function reset() {
-    setText(""); setError(null); setAnalysis(null); setSaved(false); setSavedAuthor(null);
+    setText(""); setError(null); setAnalysis(null); setSaved(false); setSavedRecord(null);
     requestAnimationFrame(() => textRef.current?.focus());
   }
 
@@ -71,7 +72,10 @@ export function ExpenseComposer({ open, initialDate, author, onClose, onSaved }:
         {analysis && <div className="saved-result">
           <div className={`result-status ${saved ? "" : "unconfirmed"}`}><Icon name={saved ? "check" : "calendar"} size={17} />{saved ? "已儲存到帳本" : "儲存狀態待確認"}</div>
           <p className="result-summary">{analysis.summary}</p>
-          <ul className="entry-list">{analysis.entries.map((entry, index) => <EntryRow key={index} entry={{ ...entry, recordedBy: savedAuthor ?? author }} pending={!entry.date} showDate />)}</ul>
+          <ul className="entry-list">{analysis.entries.map((entry, index) => {
+            const savedEntry: LedgerEntry | null = savedRecord ? { ...entry, id: `${savedRecord.id}:${index}`, recordedAt: savedRecord.createdAt, version: 0, recordedBy: savedRecord.recordedBy, canEdit: true } : null;
+            return <EntryRow key={index} entry={{ ...entry, recordedBy: savedRecord?.recordedBy ?? author }} pending={!entry.date} showDate onEdit={savedEntry ? () => onManageEntry(savedEntry, "edit") : undefined} onDelete={savedEntry ? () => onManageEntry(savedEntry, "delete") : undefined} />;
+          })}</ul>
           {analysis.warnings.length > 0 && <div className="notice"><strong>還有幾件事需要確認</strong><ul>{analysis.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div>}
           {saved && <><button className="primary-button" onClick={onClose}>完成，查看帳目<Icon name="arrow" size={18} /></button><button className="text-button composer-another" onClick={reset}>再記一筆</button></>}
         </div>}

@@ -1,7 +1,7 @@
 import { currencyLabel, money, type LedgerEntry } from "@/lib/ledger";
 import { categoryStyle, Icon } from "./icons";
 
-export function EntryRow({ entry, pending = false, showDate = false, onEdit }: { entry: Omit<LedgerEntry, "id" | "recordedAt">; pending?: boolean; showDate?: boolean; onEdit?: () => void }) {
+export function EntryRow({ entry, pending = false, showDate = false, onEdit, onDelete }: { entry: Omit<LedgerEntry, "id" | "recordedAt">; pending?: boolean; showDate?: boolean; onEdit?: () => void; onDelete?: () => void }) {
   const style = categoryStyle[entry.category] ?? categoryStyle.其他;
   const content = <>
     <span className="category-icon" style={{ color: style.color, background: style.background }}><Icon name={style.icon} size={21} /></span>
@@ -12,5 +12,5 @@ export function EntryRow({ entry, pending = false, showDate = false, onEdit }: {
     </div>
     {onEdit && <Icon name="right" size={14} className="entry-edit-hint" />}
   </>;
-  return <li className={onEdit ? "editable-entry" : "entry-row"}>{onEdit ? <button className="entry-row entry-edit-button" onClick={onEdit} aria-label={`編輯${entry.description}`}>{content}</button> : content}</li>;
+  return <li className={onEdit ? "editable-entry" : "entry-row"}>{onEdit ? <><button type="button" className="entry-row entry-edit-button" onClick={onEdit} aria-label={`查看並編輯${entry.description}`}>{content}</button><div className="entry-actions"><button type="button" onClick={onEdit} aria-label={`編輯${entry.description}`}>編輯</button>{onDelete && <button type="button" className="entry-delete-action" onClick={onDelete} aria-label={`刪除${entry.description}`}>刪除</button>}</div></> : content}</li>;
 }
